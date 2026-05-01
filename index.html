@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>The Legend of Broadbent — Level 1</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; min-height:100%; background:#0b0d12; color:#ffe9b5; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  body { display:flex; align-items:center; justify-content:center; padding:12px; overflow:hidden; }
+  .game-wrap { width:min(1100px, 100vw); display:grid; grid-template-columns: minmax(0, 1fr) 290px; gap:12px; }
+  .screen { position:relative; border:4px solid #d2a24b; background:#1b120d; box-shadow:0 0 0 4px #3b2716, 0 20px 60px rgba(0,0,0,.55); padding:8px; }
+  canvas { display:block; width:100%; height:auto; background:#000; image-rendering:pixelated; }
+  aside { border:4px solid #d2a24b; background:#171820; box-shadow:0 0 0 4px #3b2716; padding:14px; }
+  h1 { color:#ffd66b; margin:0 0 8px; font-size:19px; line-height:1.08; text-shadow:2px 2px #703116; }
+  h2 { color:#8ee063; font-size:13px; text-transform:uppercase; letter-spacing:.06em; margin:14px 0 8px; }
+  p, li { font-size:13px; line-height:1.42; }
+  ul { margin:6px 0 0; padding-left:18px; }
+  .stat { display:flex; justify-content:space-between; gap:8px; border-bottom:1px dashed #5e6470; padding:7px 0; font-size:13px; }
+  .msg { margin-top:12px; background:#0e1018; border:2px solid #555b68; min-height:82px; padding:10px; font-size:13px; line-height:1.35; color:#fff7d7; }
+  .small { opacity:.82; font-size:12px; }
+  button, .fake-btn { font:inherit; font-weight:900; color:#fff0bb; background:#b63227; border:3px solid #ffd66b; border-radius:10px; box-shadow:0 5px 0 #571b15, 0 0 0 2px #25160f; padding:8px 10px; cursor:pointer; user-select:none; touch-action:none; }
+  button:active, .held { transform:translateY(4px); box-shadow:0 1px 0 #571b15, 0 0 0 2px #25160f; filter:brightness(1.15); }
+  .hudbar { height:12px; background:#3b2230; border:2px solid #d2a24b; margin-top:5px; }
+  .hudbar > div { height:100%; background:#e84a36; width:100%; }
+  .overlay { position:absolute; inset:8px; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.68); text-align:center; padding:20px; z-index:4; }
+  .panel { max-width:540px; background:#171820; border:4px solid #d2a24b; box-shadow:0 0 0 4px #3b2716; padding:18px; }
+  .panel h1 { font-size:26px; }
+  .mobile-controls { display:none; position:fixed; left:0; right:0; bottom:0; z-index:20; padding:10px 14px calc(14px + env(safe-area-inset-bottom)); pointer-events:none; }
+  .control-row { display:flex; justify-content:space-between; align-items:flex-end; gap:14px; }
+  .dpad { width:148px; height:148px; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:6px; pointer-events:auto; }
+  .pad-btn { font-size:22px; min-width:0; }
+  .pad-up { grid-column:2; grid-row:1; } .pad-left{grid-column:1;grid-row:2;} .pad-center{grid-column:2;grid-row:2;opacity:.35;} .pad-right{grid-column:3;grid-row:2;} .pad-down{grid-column:2;grid-row:3;}
+  .actions { display:flex; flex-direction:column; align-items:flex-end; gap:12px; pointer-events:auto; }
+  .action-main { width:126px; min-height:76px; border-radius:999px; }
+  .action-small { width:110px; min-height:54px; font-size:14px; }
+  @media (hover:none), (max-width:850px) {
+    body { display:block; overflow:auto; padding:8px 8px 210px; }
+    .game-wrap { grid-template-columns:1fr; width:100%; }
+    aside { padding:10px; }
+    aside ul { display:none; }
+    .mobile-controls { display:block; }
+  }
+</style>
+</head>
+<body>
+<div class="game-wrap">
+  <div class="screen">
+    <canvas id="game" width="768" height="576"></canvas>
+    <div id="startOverlay" class="overlay">
+      <div class="panel">
+        <h1>THE LEGEND OF BROADBENT</h1>
+        <p><strong>Level 1: E-168 Firehouse</strong></p>
+        <p>Find the three sandwiches, grab the radio, and make it to the bay door before Broadbent runs out of energy.</p>
+        <button id="startBtn">START LEVEL 1</button>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <h1>THE LEGEND OF BROADBENT<br><span style="font-size:13px">The Quest for a Sandwich</span></h1>
+    <p class="small">Ready-to-play Level 1 prototype using the generated asset pack.</p>
+    <h2>Controls</h2>
+    <ul>
+      <li>Move: Arrow keys / WASD</li>
+      <li>Interact: Space</li>
+      <li>Restart: R</li>
+      <li>Mobile: on-screen controls</li>
+    </ul>
+    <h2>Status</h2>
+    <div class="stat"><span>Sandwiches</span><strong id="sandwiches">0 / 3</strong></div>
+    <div class="stat"><span>Radio</span><strong id="radio">Missing</strong></div>
+    <div class="stat"><span>Coffee</span><strong id="coffee">0</strong></div>
+    <div class="stat"><span>Objective</span><strong id="objective">Start</strong></div>
+    <div class="stat"><span>Energy</span><strong id="energyLabel">100</strong></div>
+    <div class="hudbar"><div id="energyBar"></div></div>
+    <p><button id="restartBtn">Restart Tour</button></p>
+    <div id="message" class="msg">Press START LEVEL 1.</div>
+  </aside>
+</div>
+
+<div class="mobile-controls" aria-label="mobile game controls">
+  <div class="control-row">
+    <div class="dpad">
+      <button class="pad-btn pad-up" data-key="ArrowUp">▲</button>
+      <button class="pad-btn pad-left" data-key="ArrowLeft">◀</button>
+      <button class="pad-btn pad-center" disabled>•</button>
+      <button class="pad-btn pad-right" data-key="ArrowRight">▶</button>
+      <button class="pad-btn pad-down" data-key="ArrowDown">▼</button>
+    </div>
+    <div class="actions">
+      <button id="touchInteract" class="action-main">INTERACT</button>
+      <button id="touchRestart" class="action-small">RESTART</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const ui = {
+    sandwiches: document.getElementById('sandwiches'),
+    radio: document.getElementById('radio'),
+    coffee: document.getElementById('coffee'),
+    objective: document.getElementById('objective'),
+    energyLabel: document.getElementById('energyLabel'),
+    energyBar: document.getElementById('energyBar'),
+    msg: document.getElementById('message'),
+    start: document.getElementById('startOverlay'),
+    startBtn: document.getElementById('startBtn'),
+    restart: document.getElementById('restartBtn'),
+    touchInteract: document.getElementById('touchInteract'),
+    touchRestart: document.getElementById('touchRestart')
+  };
+
+  const assets = {};
+  const manifest = {
+    map: 'assets/map/firehouse_level1.png',
+    item_sandwich: 'assets/items/sandwich.png',
+    item_golden: 'assets/items/golden_sandwich.png',
+    item_coffee: 'assets/items/coffee.png',
+    item_radio: 'assets/items/radio.png',
+    item_heart: 'assets/items/heart_full.png',
+    item_chest: 'assets/items/chest.png',
+    player_idle_down_1:'assets/broadbent/idle_down_1.png',
+    player_idle_down_2:'assets/broadbent/idle_down_2.png',
+    player_idle_down_3:'assets/broadbent/idle_down_3.png',
+    player_idle_up_1:'assets/broadbent/idle_up_1.png',
+    player_idle_up_2:'assets/broadbent/idle_up_2.png',
+    player_idle_up_3:'assets/broadbent/idle_up_3.png',
+    player_idle_left_1:'assets/broadbent/idle_left_1.png',
+    player_idle_left_2:'assets/broadbent/idle_left_2.png',
+    player_idle_left_3:'assets/broadbent/idle_left_3.png',
+    player_idle_right_1:'assets/broadbent/idle_right_1.png',
+    player_idle_right_2:'assets/broadbent/idle_right_2.png',
+    player_idle_right_3:'assets/broadbent/idle_right_3.png',
+    player_walk_down_1:'assets/broadbent/walk_down_1.png',
+    player_walk_down_2:'assets/broadbent/walk_down_2.png',
+    player_walk_down_3:'assets/broadbent/walk_down_3.png',
+    player_walk_down_4:'assets/broadbent/walk_down_4.png',
+    player_walk_up_1:'assets/broadbent/walk_up_1.png',
+    player_walk_up_2:'assets/broadbent/walk_up_2.png',
+    player_walk_up_3:'assets/broadbent/walk_up_3.png',
+    player_walk_up_4:'assets/broadbent/walk_up_4.png',
+    player_walk_left_1:'assets/broadbent/walk_left_1.png',
+    player_walk_left_2:'assets/broadbent/walk_left_2.png',
+    player_walk_left_3:'assets/broadbent/walk_left_3.png',
+    player_walk_left_4:'assets/broadbent/walk_left_4.png',
+    player_walk_right_1:'assets/broadbent/walk_right_1.png',
+    player_walk_right_2:'assets/broadbent/walk_right_2.png',
+    player_walk_right_3:'assets/broadbent/walk_right_3.png',
+    player_walk_right_4:'assets/broadbent/walk_right_4.png',
+    player_victory:'assets/broadbent/victory.png',
+  };
+
+  function loadAssets() {
+    return Promise.all(Object.entries(manifest).map(([key, src]) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => { assets[key] = img; resolve(); };
+      img.onerror = reject;
+      img.src = src;
+    })));
+  }
+
+  const keys = new Set();
+  window.addEventListener('keydown', e => {
+    const allowed = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','W','A','S','D',' ','r','R','Enter'];
+    if (allowed.includes(e.key)) e.preventDefault();
+    keys.add(e.key);
+    if ((e.key === ' ' || e.key === 'Enter') && state.running) interact();
+    if (e.key === 'r' || e.key === 'R') reset(true);
+    if (e.key === 'Enter' && !state.running) startLevel();
+  });
+  window.addEventListener('keyup', e => keys.delete(e.key));
+
+  function bindHold(btn, keyName) {
+    const down = e => { e.preventDefault(); keys.add(keyName); btn.classList.add('held'); };
+    const up = e => { e.preventDefault(); keys.delete(keyName); btn.classList.remove('held'); };
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('pointerleave', up);
+  }
+  document.querySelectorAll('[data-key]').forEach(b => bindHold(b, b.dataset.key));
+  ui.touchInteract.addEventListener('pointerdown', e => { e.preventDefault(); ui.touchInteract.classList.add('held'); if (state.running) interact(); });
+  ui.touchInteract.addEventListener('pointerup', e => { e.preventDefault(); ui.touchInteract.classList.remove('held'); });
+  ui.touchRestart.addEventListener('pointerdown', e => { e.preventDefault(); ui.touchRestart.classList.add('held'); reset(true); });
+  ui.touchRestart.addEventListener('pointerup', e => { e.preventDefault(); ui.touchRestart.classList.remove('held'); });
+  ui.restart.addEventListener('click', () => reset(true));
+  ui.startBtn.addEventListener('click', startLevel);
+
+  let player, state, pickups, signs, collision, particles, lastTime, shake;
+
+  const playerAnims = {
+    idle_down: ['player_idle_down_1','player_idle_down_2','player_idle_down_3'],
+    idle_up: ['player_idle_up_1','player_idle_up_2','player_idle_up_3'],
+    idle_left: ['player_idle_left_1','player_idle_left_2','player_idle_left_3'],
+    idle_right: ['player_idle_right_1','player_idle_right_2','player_idle_right_3'],
+    walk_down: ['player_walk_down_1','player_walk_down_2','player_walk_down_3','player_walk_down_4'],
+    walk_up: ['player_walk_up_1','player_walk_up_2','player_walk_up_3','player_walk_up_4'],
+    walk_left: ['player_walk_left_1','player_walk_left_2','player_walk_left_3','player_walk_left_4'],
+    walk_right: ['player_walk_right_1','player_walk_right_2','player_walk_right_3','player_walk_right_4'],
+  };
+
+  function reset(showStart=false) {
+    player = { x: 366, y: 486, w: 42, h: 52, speed: 2.25, dir:'up', animTime:0, moving:false };
+    state = { running: !showStart, won:false, lost:false, sandwiches:0, coffee:0, radio:false, energy:100, startedAt:performance.now() };
+    pickups = [
+      { id:'sand1', type:'sandwich', img:'item_sandwich', x:178, y:302, w:38, h:28, msg:'Watch desk sandwich acquired. Suspiciously official.' },
+      { id:'sand2', type:'sandwich', img:'item_sandwich', x:84, y:185, w:38, h:28, msg:'Kitchen sandwich secured. It was hiding in plain sight.' },
+      { id:'sand3', type:'sandwich', img:'item_golden', x:626, y:151, w:42, h:34, msg:'The glowing day-room sandwich. This changes everything.' },
+      { id:'coffee1', type:'coffee', img:'item_coffee', x:132, y:188, w:30, h:34, msg:'Coffee acquired. Energy restored.' },
+      { id:'coffee2', type:'coffee', img:'item_coffee', x:478, y:95, w:30, h:34, msg:'Gear-rack coffee. Strong enough to strip paint.' },
+      { id:'radio', type:'radio', img:'item_radio', x:645, y:485, w:32, h:44, msg:'Radio found. Now Broadbent can announce the sandwich recovery.' },
+      { id:'chest', type:'chest', img:'item_chest', x:571, y:307, w:42, h:34, msg:'Locker chest opened: one clean napkin. Rare loot.' }
+    ];
+    signs = [
+      { x:110, y:86, w:48, h:48, msg:'Kitchen rule: eat, sleep, save lives. The order is debated.' },
+      { x:330, y:58, w:100, h:50, msg:'ALL IN / ALL OUT. Also: all sandwiches accounted for.' },
+      { x:625, y:70, w:82, h:50, msg:'Teamwork makes the dream work. Sandwichwork makes the tour work.' },
+      { x:142, y:296, w:84, h:50, msg:'Calls board: Bravery, Honor, Sandwiches. All checked.' },
+      { x:680, y:442, w:64, h:50, msg:'TOOLS NOT TOYS. Broadbent respects the sign.' },
+      { x:334, y:525, w:100, h:42, msg:'Bay door. Collect all 3 sandwiches and the radio to finish Level 1.' }
+    ];
+    // collision boxes for the full-map background, scaled to 768x576.
+    collision = [
+      // outer border
+      {x:0,y:0,w:768,h:18}, {x:0,y:558,w:768,h:18}, {x:0,y:0,w:18,h:576}, {x:750,y:0,w:18,h:576},
+      // walls/rooms approximate
+      {x:24,y:20,w:210,h:16}, {x:242,y:20,w:142,h:16}, {x:396,y:20,w:186,h:16}, {x:596,y:20,w:150,h:16},
+      {x:24,y:216,w:205,h:18}, {x:24,y:409,w:205,h:18},
+      {x:242,y:22,w:12,h:514}, {x:522,y:22,w:14,h:520},
+      {x:542,y:216,w:206,h:17}, {x:542,y:379,w:206,h:17},
+      // Engine and bay fixtures
+      {x:338,y:205,w:92,h:158}, {x:310,y:275,w:20,h:62}, {x:438,y:275,w:20,h:62},
+      // kitchen furniture
+      {x:40,y:52,w:166,h:88}, {x:68,y:166,w:138,h:54},
+      // watch desk / office
+      {x:55,y:274,w:170,h:56}, {x:72,y:440,w:150,h:55}, {x:58,y:350,w:120,h:50},
+      // gear racks
+      {x:258,y:61,w:238,h:58},
+      // lounge
+      {x:582,y:60,w:135,h:62}, {x:594,y:144,w:116,h:52}, {x:690,y:94,w:44,h:76}, {x:548,y:104,w:58,h:72},
+      // bunk/bath
+      {x:622,y:42,w:46,h:87}, {x:686,y:42,w:44,h:88}, {x:621,y:132,w:110,h:20}, {x:668,y:244,w:64,h:124},
+      // lockers and bench
+      {x:572,y:258,w:142,h:52}, {x:596,y:325,w:115,h:28},
+      // stairs/tool room
+      {x:548,y:392,w:88,h:126}, {x:564,y:428,w:142,h:48}, {x:596,y:482,w:128,h:42}
+    ];
+    particles = [];
+    shake = 0;
+    lastTime = performance.now();
+    ui.start.style.display = showStart ? 'flex' : 'none';
+    setMessage(showStart ? 'Press START LEVEL 1.' : 'Level 1 started. First objective: locate the three hidden sandwiches.');
+    updateUI();
+  }
+
+  function startLevel() {
+    reset(false);
+  }
+
+  function setMessage(text) {
+    ui.msg.textContent = text;
+  }
+
+  function updateUI() {
+    ui.sandwiches.textContent = `${state.sandwiches} / 3`;
+    ui.radio.textContent = state.radio ? 'Found' : 'Missing';
+    ui.coffee.textContent = state.coffee;
+    ui.energyLabel.textContent = Math.max(0, Math.floor(state.energy));
+    ui.energyBar.style.width = `${Math.max(0, Math.min(100, state.energy))}%`;
+    if (state.won) ui.objective.textContent = 'Complete';
+    else if (state.lost) ui.objective.textContent = 'Exhausted';
+    else if (!state.running) ui.objective.textContent = 'Start';
+    else if (state.sandwiches < 3) ui.objective.textContent = 'Find lunch';
+    else if (!state.radio) ui.objective.textContent = 'Find radio';
+    else ui.objective.textContent = 'Exit bay';
+  }
+
+  function rectsOverlap(a,b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function move(dt) {
+    if (!state.running || state.won || state.lost) return;
+    let dx=0, dy=0;
+    if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) dy -= 1;
+    if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) dy += 1;
+    if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) dx -= 1;
+    if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) dx += 1;
+    player.moving = dx !== 0 || dy !== 0;
+    if (player.moving) {
+      if (Math.abs(dx)>Math.abs(dy)) player.dir = dx > 0 ? 'right':'left';
+      else if (dy !== 0) player.dir = dy > 0 ? 'down':'up';
+      const m = Math.hypot(dx,dy) || 1;
+      dx = dx/m * player.speed * dt/16.67;
+      dy = dy/m * player.speed * dt/16.67;
+      const nextX = {...player, x: player.x + dx};
+      if (!collision.some(c => rectsOverlap(nextX, c))) player.x += dx;
+      const nextY = {...player, y: player.y + dy};
+      if (!collision.some(c => rectsOverlap(nextY, c))) player.y += dy;
+      player.animTime += dt;
+      state.energy -= 0.006 * dt;
+      if (state.energy <= 0) {
+        state.energy = 0;
+        state.lost = true;
+        state.running = false;
+        setMessage('Broadbent ran out of energy. Coffee would have prevented this tragedy. Press Restart.');
+      }
+    }
+  }
+
+  function interact() {
+    if (!state.running || state.won || state.lost) return;
+    const reach = {x:player.x-14, y:player.y-14, w:player.w+28, h:player.h+28};
+    const item = pickups.find(p => !p.picked && rectsOverlap(reach, p));
+    if (item) {
+      item.picked = true;
+      if (item.type === 'sandwich') { state.sandwiches++; state.energy = Math.min(100, state.energy + 18); sparkle(item.x+item.w/2,item.y+item.h/2,'#ffd66b'); beep(660, .06, 'square'); }
+      if (item.type === 'coffee') { state.coffee++; state.energy = Math.min(100, state.energy + 35); sparkle(item.x+item.w/2,item.y+item.h/2,'#b77a34'); beep(520, .05, 'triangle'); }
+      if (item.type === 'radio') { state.radio = true; sparkle(item.x+item.w/2,item.y+item.h/2,'#80cfff'); beep(760, .08, 'square'); }
+      if (item.type === 'chest') { sparkle(item.x+item.w/2,item.y+item.h/2,'#ff8a34'); beep(420, .08, 'sawtooth'); }
+      setMessage(item.msg);
+      if (state.sandwiches >= 3 && !state.radio) setTimeout(() => setMessage('All sandwiches found. Now find the radio before exiting.'), 950);
+      updateUI();
+      return;
+    }
+    const sign = signs.find(s => rectsOverlap(reach, s));
+    if (sign) { setMessage(sign.msg); beep(300, .03, 'sine'); return; }
+    setMessage('Nothing useful here. Broadbent keeps searching.');
+  }
+
+  function checkWin() {
+    if (!state.running || state.won || state.lost) return;
+    const exit = {x:322,y:520,w:126,h:54};
+    if (state.sandwiches >= 3 && state.radio && rectsOverlap(player, exit)) {
+      state.won = true; state.running = false; shake = 12; sparkle(player.x+20, player.y+20, '#ffd66b', 40); beep(880,.08,'square'); setTimeout(()=>beep(1100,.1,'square'),90);
+      setMessage('LEVEL 1 COMPLETE: Broadbent exits E-168 with the radio, the sandwiches, and absolutely no regrets.');
+      updateUI();
+    }
+  }
+
+  function sparkle(x,y,color,count=18) {
+    for (let i=0;i<count;i++) particles.push({x,y,vx:(Math.random()-.5)*4,vy:(Math.random()-.5)*4,life:30+Math.random()*18,color});
+  }
+
+  let audioCtx;
+  function beep(freq=440, dur=.05, type='square') {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type; osc.frequency.value = freq;
+      gain.gain.value = .035;
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > .3) { ctx.translate((Math.random()-.5)*shake, (Math.random()-.5)*shake); shake *= .86; }
+    ctx.clearRect(0,0,768,576);
+    ctx.drawImage(assets.map, 0, 0, 768, 576);
+
+    // darken when paused/start
+    drawPickups();
+    drawPlayer();
+    drawParticles();
+
+    if (state.won) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillRect(0,0,768,576);
+      ctx.fillStyle = '#ffd66b';
+      ctx.font = 'bold 32px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('LEVEL 1 COMPLETE', 384, 270);
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText('Press Restart to play again', 384, 300);
+      ctx.textAlign = 'left';
+    }
+    if (state.lost) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillRect(0,0,768,576);
+      ctx.fillStyle = '#ff776d';
+      ctx.font = 'bold 30px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('OUT OF ENERGY', 384, 270);
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText('Press Restart and drink the coffee', 384, 300);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.restore();
+  }
+
+  function drawPickups() {
+    for (const p of pickups) {
+      if (p.picked) continue;
+      const bob = Math.sin(performance.now()/250 + p.x) * 2;
+      const img = assets[p.img];
+      if (p.type === 'sandwich' || p.type === 'radio') {
+        ctx.fillStyle = p.type === 'radio' ? 'rgba(128,207,255,.25)' : 'rgba(255,214,107,.25)';
+        ctx.beginPath(); ctx.arc(p.x+p.w/2, p.y+p.h/2+bob, Math.max(p.w,p.h)*.8, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.drawImage(img, p.x, p.y + bob, p.w, p.h);
+    }
+  }
+
+  function drawPlayer() {
+    let stateName = player.moving ? 'walk_' + player.dir : 'idle_' + player.dir;
+    const list = playerAnims[stateName] || playerAnims.idle_down;
+    const idx = player.moving ? Math.floor(player.animTime / 115) % list.length : Math.floor(performance.now() / 420) % list.length;
+    const img = state.won ? assets.player_victory : assets[list[idx]];
+    const drawW = state.won ? 86 : 54;
+    const drawH = state.won ? 84 : 68;
+    const dx = state.won ? player.x - 18 : player.x - 6;
+    const dy = state.won ? player.y - 38 : player.y - 16;
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.beginPath();
+    ctx.ellipse(player.x + player.w/2, player.y + player.h - 4, 19, 8, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+  }
+
+  function drawParticles() {
+    for (let i=particles.length-1; i>=0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life--;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 3, 3);
+      if (p.life <= 0) particles.splice(i,1);
+    }
+  }
+
+  function frame(now) {
+    const dt = Math.min(40, now - lastTime);
+    lastTime = now;
+    move(dt);
+    checkWin();
+    draw();
+    updateUI();
+    requestAnimationFrame(frame);
+  }
+
+  loadAssets().then(() => {
+    reset(true);
+    requestAnimationFrame(t => { lastTime=t; frame(t); });
+  }).catch(err => {
+    console.error(err);
+    ui.msg.textContent = 'Asset loading failed. Make sure the assets folder stayed next to index.html.';
+  });
+})();
+</script>
+</body>
+</html>
